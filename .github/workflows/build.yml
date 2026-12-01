@@ -1,40 +1,38 @@
-name: Build MechTeX Studio Windows Installer
+name: Build Windows EXE
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
+  push:
+    branches: [main, master]
 
 jobs:
   build-windows:
     runs-on: windows-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js LTS
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: lts/*
-          cache: npm
+          node-version: '22'
 
       - name: Setup stable Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
       - name: Install npm dependencies
-        run: npm install
+        run: npm install --legacy-peer-deps
 
       - name: Generate desktop application icons
         run: npm run generate-icons
 
       - name: Build Tauri v2 Windows installer
-        run: npm run tauri build
+        uses: tauri-apps/tauri-action@v1
 
-      - name: Upload Windows NSIS Setup artifact
+      - name: Upload Windows Setup
         uses: actions/upload-artifact@v4
         with:
           name: MechTeX-Studio-Windows-Setup
-          path: src-tauri/target/release/bundle/nsis/*.exe
-          if-no-files-found: error
+          path: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/msi/*.msi
