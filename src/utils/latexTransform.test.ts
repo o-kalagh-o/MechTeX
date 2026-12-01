@@ -12,7 +12,10 @@ import {
   toggleFavoriteEquation,
   tokenizeLatex,
 } from './latexTransform';
-import { SYMBOL_TABS } from '../data/symbolLibrary';
+import {
+  LATEX_PREDICTOR_ITEMS,
+  RIBBON_GROUPS,
+} from '../data/symbolLibrary';
 
 test('formatInsertToDisplayLatex and formatInsertToCleanLatex replace placeholders accurately', () => {
   assert.equal(
@@ -81,14 +84,23 @@ test('history store enforces 50-item cap while preserving favorites and deduplic
   assert.equal(deleted.length, HISTORY_LIMIT - 1);
 });
 
-test('symbol library contains all 6 engineering and math tabs with unique ids', () => {
-  assert.equal(SYMBOL_TABS.length, 6);
-  const ids = new Set<string>();
-  for (const tab of SYMBOL_TABS) {
-    assert.ok(tab.items.length > 0);
-    for (const item of tab.items) {
-      assert.ok(!ids.has(item.id), `Duplicate symbol id: ${item.id}`);
-      ids.add(item.id);
+test('unified 2-row ribbon groups and predictor catalog contain unique ids across both rows', () => {
+  const row1 = RIBBON_GROUPS.filter((g) => g.row === 1);
+  const row2 = RIBBON_GROUPS.filter((g) => g.row === 2);
+  assert.equal(row1.length, 7);
+  assert.equal(row2.length, 8);
+
+  const groupIds = new Set<string>();
+  const symbolIds = new Set<string>();
+  for (const group of RIBBON_GROUPS) {
+    assert.ok(!groupIds.has(group.id), `Duplicate group id: ${group.id}`);
+    groupIds.add(group.id);
+    assert.ok(group.primary.length > 0);
+    for (const item of [...group.primary, ...group.extended]) {
+      assert.ok(!symbolIds.has(item.id), `Duplicate symbol id: ${item.id}`);
+      symbolIds.add(item.id);
     }
   }
+
+  assert.ok(LATEX_PREDICTOR_ITEMS.length >= 60);
 });

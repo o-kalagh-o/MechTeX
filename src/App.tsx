@@ -8,11 +8,12 @@ import {
   Moon,
   Sun,
 } from 'lucide-react';
-import { DEFAULT_EQUATION, type SymbolTabId } from './data/symbolLibrary';
+import { DEFAULT_EQUATION, type SymbolItem } from './data/symbolLibrary';
 import {
   addEquationToHistory,
   deleteHistoryEquation,
   formatCopyOutput,
+  formatInsertToCleanLatex,
   toggleFavoriteEquation,
   type CopyMode,
   type EquationHistoryItem,
@@ -27,7 +28,10 @@ import {
   VisualCanvas,
   type VisualCanvasHandle,
 } from './components/VisualCanvas';
-import { LatexCodeEditor } from './components/LatexCodeEditor';
+import {
+  LatexCodeEditor,
+  type LatexCodeEditorHandle,
+} from './components/LatexCodeEditor';
 import { HistoryDrawer } from './components/HistoryDrawer';
 import { ExportModal } from './components/ExportModal';
 import { ShortcutsModal } from './components/ShortcutsModal';
@@ -84,9 +88,10 @@ function loadInitialTheme(): 'dark' | 'light' {
 
 export default function App() {
   const canvasRef = useRef<VisualCanvasHandle | null>(null);
+  const latexEditorRef = useRef<LatexCodeEditorHandle | null>(null);
+  const lastFocusedPaneRef = useRef<'latex' | 'visual'>('latex');
 
   const [latex, setLatex] = useState<string>(DEFAULT_EQUATION);
-  const [activeTab, setActiveTab] = useState<SymbolTabId>('basic');
   const [theme, setTheme] = useState<'dark' | 'light'>(loadInitialTheme);
   const [history, setHistory] = useState<EquationHistoryItem[]>(loadInitialHistory);
   const [historyOpen, setHistoryOpen] = useState<boolean>(true);
@@ -232,8 +237,20 @@ export default function App() {
   }, [handleCopyLatex]);
 
   const handleInsertSymbol = useCallback(
-    (template: string, replaceAll = false) => {
-      canvasRef.current?.insertLatex(template, replaceAll);
+    (item: SymbolItem, replaceAll = false) => {
+      if (replaceAll || item.isTemplate) {
+        const clean = item.cleanLatex ?? formatInsertToCleanLatex(item.insertLatex);
+        setLatex(clean);
+        latexEditorRef.current?.focus();
+        return;
+      }
+
+      if (lastFocusedPaneRef.current === 'visual') {
+        canvasRef.current?.insertLatex(item.insertLatex, false);
+      } else {
+        const clean = item.cleanLatex ?? formatInsertToCleanLatex(item.insertLatex);
+        latexEditorRef.current?.insertSnippet(clean);
+      }
     },
     [],
   );
@@ -250,16 +267,16 @@ export default function App() {
   }, [showSnackbar]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--m3-bg)] text-[var(--m3-text)] transition-colors">
-      {/* Clean 3-Zone Top App Bar */}
-      <header className="sticky top-0 z-30 h-14 px-3 sm:px-6 bg-[var(--m3-bg)]/90 backdrop-blur-md border-b border-[var(--m3-border)] flex items-center justify-between gap-2 sm:gap-6">
+    <div className="h-screen w-screen overflow-hidden flex flex-col bg-[var(--m3-bg)] text-[var(--m3-text)] transition-colors">
+      {/* Compact 3-Zone Top App Bar */}
+      <header className="h-12 px-3 sm:px-5 shrink-0 bg-[var(--m3-bg)] border-b border-[var(--m3-border)] flex items-center justify-between gap-2 sm:gap-6">
         {/* Zone 1: Brand Mark */}
-        <div className="flex items-center gap-2 sm:gap-2.5 whitespace-nowrap shrink-0">
-          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-xs">
+        <div className="flex items-center gap-2 whitespace-nowrap shrink-0">
+          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs">
             <svg
               viewBox="0 0 24 24"
               fill="none"
-              className="w-4 h-4 sm:w-5 sm:h-5"
+              className="w-4 h-4"
               aria-hidden="true"
             >
               <path
@@ -271,7 +288,7 @@ export default function App() {
               />
             </svg>
           </div>
-          <span className="text-base sm:text-lg font-bold tracking-tight text-[var(--m3-text)]">
+          <span className="text-sm sm:text-base font-bold tracking-tight text-[var(--m3-text)]">
             MechTeX Studio
           </span>
         </div>
@@ -279,7 +296,7 @@ export default function App() {
         {/* Zone 2: Single-line Utility Controls */}
         <nav
           aria-label="Workspace controls"
-          className="flex items-center gap-1.5 sm:gap-3"
+          className="flex items-center gap-1.5 sm:gap-2.5"
         >
           <button
             type="button"
@@ -292,7 +309,7 @@ export default function App() {
             }}
             aria-label="Toggle equation history"
             aria-pressed={historyOpen}
-            className={`h-9 px-2.5 sm:px-3.5 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+            className={`h-8 px-2.5 sm:px-3 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
               historyOpen
                 ? 'bg-[var(--m3-accent-soft)] text-[var(--m3-accent-text)]'
                 : 'bg-[var(--m3-surface)] border border-[var(--m3-border)] text-[var(--m3-text)] hover:bg-[var(--m3-surface-elevated)]'
@@ -306,7 +323,7 @@ export default function App() {
             type="button"
             onClick={() => setShortcutsOpen(true)}
             aria-label="Keyboard shortcuts"
-            className="h-9 px-2.5 sm:px-3.5 rounded-full bg-[var(--m3-surface)] border border-[var(--m3-border)] hover:bg-[var(--m3-surface-elevated)] text-[var(--m3-text)] text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+            className="h-8 px-2.5 sm:px-3 rounded-full bg-[var(--m3-surface)] border border-[var(--m3-border)] hover:bg-[var(--m3-surface-elevated)] text-[var(--m3-text)] text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
           >
             <Keyboard className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Shortcuts</span>
@@ -318,7 +335,7 @@ export default function App() {
             aria-label={
               theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'
             }
-            className="h-9 px-2.5 sm:px-3.5 rounded-full bg-[var(--m3-surface)] border border-[var(--m3-border)] hover:bg-[var(--m3-surface-elevated)] text-[var(--m3-text)] text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+            className="h-8 px-2.5 sm:px-3 rounded-full bg-[var(--m3-surface)] border border-[var(--m3-border)] hover:bg-[var(--m3-surface-elevated)] text-[var(--m3-text)] text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
           >
             {theme === 'dark' ? (
               <Sun className="w-3.5 h-3.5 text-amber-400" />
@@ -338,7 +355,7 @@ export default function App() {
             onClick={() => setExportOpen(true)}
             disabled={!latex.trim()}
             aria-label="Export equation"
-            className="h-9 px-3 sm:px-4 rounded-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+            className="h-8 px-3 sm:px-4 rounded-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
           >
             <Download className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Export</span>
@@ -346,53 +363,55 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main 3-Tier Workspace + Optional History Side Rail */}
-      <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-3.5 flex gap-4 items-stretch">
-        <div className="flex-1 min-w-0 flex flex-col gap-3">
-          {/* Tier 1: Expressive Symbol & Template Ribbon */}
-          <SymbolRibbon
-            activeTab={activeTab}
-            onTabChange={setActiveTab}
-            onInsertSymbol={handleInsertSymbol}
-          />
+      {/* Main Single-Viewport 3-Tier Workspace + Optional History Side Rail */}
+      <main className="flex-1 min-h-0 w-full max-w-[1920px] mx-auto px-3 sm:px-4 py-2.5 flex gap-3 items-stretch overflow-hidden">
+        <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-2">
+          {/* Tier 1: Unified Compact 2-Row Symbol & Template Ribbon */}
+          <SymbolRibbon onInsertSymbol={handleInsertSymbol} />
 
-          {/* Tier 2: Interactive Visual Canvas (Live WYSIWYG) */}
-          <VisualCanvas
-            ref={canvasRef}
-            value={latex}
-            onChange={setLatex}
-          />
+          {/* Tier 2 + Tier 3: Proportional Visual Canvas & Raw LaTeX Code Editor */}
+          <div className="flex-1 min-h-0 flex flex-col gap-2">
+            <VisualCanvas
+              ref={canvasRef}
+              value={latex}
+              onChange={setLatex}
+              onFocusCanvas={() => {
+                lastFocusedPaneRef.current = 'visual';
+              }}
+            />
 
-          {/* Tier 3: Live Raw LaTeX Code Editor + Copy Bar */}
-          <LatexCodeEditor
-            value={latex}
-            onChange={setLatex}
-            onCopyLatex={handleCopyLatex}
-            onCopyMathML={handleCopyMathML}
-            onSaveFavorite={handleSaveFavorite}
-            onOpenExport={() => setExportOpen(true)}
-            isStarred={isCurrentStarred}
-            copiedTarget={copiedTarget}
-          />
+            <LatexCodeEditor
+              ref={latexEditorRef}
+              value={latex}
+              onChange={setLatex}
+              onFocusEditor={() => {
+                lastFocusedPaneRef.current = 'latex';
+              }}
+              onCopyLatex={handleCopyLatex}
+              onCopyMathML={handleCopyMathML}
+              onSaveFavorite={handleSaveFavorite}
+              onOpenExport={() => setExportOpen(true)}
+              isStarred={isCurrentStarred}
+              copiedTarget={copiedTarget}
+            />
+          </div>
         </div>
 
         {/* Desktop History & Favorites Side Panel */}
         {historyOpen && (
-          <div className="hidden lg:block w-[312px] shrink-0">
-            <div className="sticky top-[70px] h-[calc(100vh-86px)]">
-              <HistoryDrawer
-                items={history}
-                activeLatex={latex}
-                onSelectEquation={handleSelectHistory}
-                onToggleFavorite={(id) =>
-                  setHistory((prev) => toggleFavoriteEquation(prev, id))
-                }
-                onDeleteItem={(id) =>
-                  setHistory((prev) => deleteHistoryEquation(prev, id))
-                }
-                onClearNonStarred={handleClearNonStarred}
-              />
-            </div>
+          <div className="hidden lg:block w-[272px] xl:w-[300px] shrink-0 h-full min-h-0">
+            <HistoryDrawer
+              items={history}
+              activeLatex={latex}
+              onSelectEquation={handleSelectHistory}
+              onToggleFavorite={(id) =>
+                setHistory((prev) => toggleFavoriteEquation(prev, id))
+              }
+              onDeleteItem={(id) =>
+                setHistory((prev) => deleteHistoryEquation(prev, id))
+              }
+              onClearNonStarred={handleClearNonStarred}
+            />
           </div>
         )}
       </main>
@@ -457,7 +476,7 @@ export default function App() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.96 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-full bg-slate-900 dark:bg-indigo-950 text-white border border-white/10 shadow-2xl flex items-center gap-2.5 text-xs font-medium whitespace-nowrap"
+            className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-slate-900 dark:bg-indigo-950 text-white border border-white/10 shadow-2xl flex items-center gap-2 text-xs font-medium whitespace-nowrap"
           >
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>{snackbar}</span>

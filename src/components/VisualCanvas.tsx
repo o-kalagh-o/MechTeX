@@ -30,13 +30,13 @@ export interface VisualCanvasHandle {
 interface VisualCanvasProps {
   value: string;
   onChange: (latex: string) => void;
-  onUndoRedo?: () => void;
+  onFocusCanvas?: () => void;
 }
 
 const ZOOM_LEVELS = [0.75, 0.9, 1, 1.15, 1.35] as const;
 
 export const VisualCanvas = forwardRef<VisualCanvasHandle, VisualCanvasProps>(
-  function VisualCanvas({ value, onChange }, ref) {
+  function VisualCanvas({ value, onChange, onFocusCanvas }, ref) {
     const mathfieldRef = useRef<MathfieldElement | null>(null);
     const suppressNextInputRef = useRef(false);
     const [zoomIndex, setZoomIndex] = useState(2); // 1.0x default
@@ -72,11 +72,16 @@ export const VisualCanvas = forwardRef<VisualCanvasHandle, VisualCanvasProps>(
         onChange(nextVal);
       };
 
+      const handleFocus = () => {
+        onFocusCanvas?.();
+      };
+
       const handleVkToggle = () => {
         setVkVisible(Boolean(window.mathVirtualKeyboard?.visible));
       };
 
       mf.addEventListener('input', handleInput);
+      mf.addEventListener('focus', handleFocus);
       window.mathVirtualKeyboard?.addEventListener(
         'virtual-keyboard-toggle',
         handleVkToggle,
@@ -84,6 +89,7 @@ export const VisualCanvas = forwardRef<VisualCanvasHandle, VisualCanvasProps>(
 
       return () => {
         mf.removeEventListener('input', handleInput);
+        mf.removeEventListener('focus', handleFocus);
         window.mathVirtualKeyboard?.removeEventListener(
           'virtual-keyboard-toggle',
           handleVkToggle,
@@ -147,23 +153,23 @@ export const VisualCanvas = forwardRef<VisualCanvasHandle, VisualCanvasProps>(
     return (
       <section
         aria-label="Interactive visual equation canvas"
-        className="rounded-[24px] bg-[var(--m3-surface)] border border-[var(--m3-border)] p-3.5 sm:p-4 flex flex-col gap-2.5"
+        className="flex-1 min-h-0 rounded-[20px] bg-[var(--m3-surface)] border border-[var(--m3-border)] px-3 py-2 flex flex-col gap-1.5"
       >
-        {/* Canvas Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <h2 className="text-sm font-semibold text-[var(--m3-text)] whitespace-nowrap">
+        {/* Compact Canvas Toolbar */}
+        <div className="flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <h2 className="text-xs sm:text-sm font-semibold text-[var(--m3-text)] whitespace-nowrap">
               Visual Equation Canvas
             </h2>
-            <span aria-hidden="true" className="hidden sm:inline text-xs text-[var(--m3-text-muted)]">
+            <span aria-hidden="true" className="hidden md:inline text-xs text-[var(--m3-text-muted)]">
               ·
             </span>
-            <span className="hidden sm:inline text-xs text-[var(--m3-text-muted)]">
-              Click inside terms or type <code className="font-mono">/</code> for fractions
+            <span className="hidden md:inline text-[11px] text-[var(--m3-text-muted)] truncate">
+              Click terms to edit or type <code className="font-mono">/</code> for fractions
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -172,7 +178,7 @@ export const VisualCanvas = forwardRef<VisualCanvasHandle, VisualCanvasProps>(
               }}
               aria-label="Undo edit"
               title="Undo (Ctrl+Z)"
-              className="h-9 px-2.5 rounded-full bg-[var(--m3-surface-elevated)] hover:bg-[var(--m3-surface-hover)] text-[var(--m3-text)] inline-flex items-center gap-1.5 text-xs font-medium transition-colors"
+              className="h-7 px-2.5 rounded-full bg-[var(--m3-surface-elevated)] hover:bg-[var(--m3-surface-hover)] text-[var(--m3-text)] inline-flex items-center gap-1 text-[11px] font-medium transition-colors"
             >
               <Undo2 className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Undo</span>
@@ -185,13 +191,13 @@ export const VisualCanvas = forwardRef<VisualCanvasHandle, VisualCanvasProps>(
               }}
               aria-label="Redo edit"
               title="Redo (Ctrl+Y)"
-              className="h-9 px-2.5 rounded-full bg-[var(--m3-surface-elevated)] hover:bg-[var(--m3-surface-hover)] text-[var(--m3-text)] inline-flex items-center gap-1.5 text-xs font-medium transition-colors"
+              className="h-7 px-2.5 rounded-full bg-[var(--m3-surface-elevated)] hover:bg-[var(--m3-surface-hover)] text-[var(--m3-text)] inline-flex items-center gap-1 text-[11px] font-medium transition-colors"
             >
               <Redo2 className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Redo</span>
             </button>
 
-            <div className="h-5 w-px bg-[var(--m3-border)] mx-0.5" aria-hidden="true" />
+            <div className="h-4 w-px bg-[var(--m3-border)] mx-0.5" aria-hidden="true" />
 
             <button
               type="button"
@@ -199,11 +205,11 @@ export const VisualCanvas = forwardRef<VisualCanvasHandle, VisualCanvasProps>(
               disabled={zoomIndex === 0}
               aria-label="Zoom out equation"
               title="Zoom out"
-              className="h-9 w-9 rounded-full bg-[var(--m3-surface-elevated)] hover:bg-[var(--m3-surface-hover)] disabled:opacity-40 text-[var(--m3-text)] inline-flex items-center justify-center transition-colors"
+              className="h-7 w-7 rounded-full bg-[var(--m3-surface-elevated)] hover:bg-[var(--m3-surface-hover)] disabled:opacity-40 text-[var(--m3-text)] inline-flex items-center justify-center transition-colors"
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
-            <span className="text-xs font-mono tabular-nums text-[var(--m3-text-muted)] w-11 text-center">
+            <span className="text-[11px] font-mono tabular-nums text-[var(--m3-text-muted)] w-10 text-center">
               {Math.round(zoomScale * 100)}%
             </span>
             <button
@@ -214,12 +220,12 @@ export const VisualCanvas = forwardRef<VisualCanvasHandle, VisualCanvasProps>(
               disabled={zoomIndex === ZOOM_LEVELS.length - 1}
               aria-label="Zoom in equation"
               title="Zoom in"
-              className="h-9 w-9 rounded-full bg-[var(--m3-surface-elevated)] hover:bg-[var(--m3-surface-hover)] disabled:opacity-40 text-[var(--m3-text)] inline-flex items-center justify-center transition-colors"
+              className="h-7 w-7 rounded-full bg-[var(--m3-surface-elevated)] hover:bg-[var(--m3-surface-hover)] disabled:opacity-40 text-[var(--m3-text)] inline-flex items-center justify-center transition-colors"
             >
               <ZoomIn className="w-3.5 h-3.5" />
             </button>
 
-            <div className="h-5 w-px bg-[var(--m3-border)] mx-0.5" aria-hidden="true" />
+            <div className="h-4 w-px bg-[var(--m3-border)] mx-0.5" aria-hidden="true" />
 
             <button
               type="button"
@@ -227,7 +233,7 @@ export const VisualCanvas = forwardRef<VisualCanvasHandle, VisualCanvasProps>(
               aria-pressed={vkVisible}
               aria-label="Toggle math virtual keyboard"
               title="Toggle math virtual keyboard"
-              className={`h-9 px-3 rounded-full inline-flex items-center gap-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
                 vkVisible
                   ? 'bg-[var(--m3-accent-soft)] text-[var(--m3-accent-text)]'
                   : 'bg-[var(--m3-surface-elevated)] hover:bg-[var(--m3-surface-hover)] text-[var(--m3-text)]'
@@ -247,7 +253,7 @@ export const VisualCanvas = forwardRef<VisualCanvasHandle, VisualCanvasProps>(
               }}
               aria-label="Clear equation canvas"
               title="Clear equation"
-              className="h-9 px-3 rounded-full bg-[var(--m3-surface-elevated)] hover:bg-rose-500/15 hover:text-rose-500 text-[var(--m3-text-muted)] inline-flex items-center gap-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0"
+              className="h-7 px-2.5 rounded-full bg-[var(--m3-surface-elevated)] hover:bg-rose-500/15 hover:text-rose-500 text-[var(--m3-text-muted)] inline-flex items-center gap-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0"
             >
               <Eraser className="w-3.5 h-3.5" />
               <span>Clear</span>
@@ -258,10 +264,11 @@ export const VisualCanvas = forwardRef<VisualCanvasHandle, VisualCanvasProps>(
         {/* MathLive WYSIWYG Field */}
         <div
           data-testid="visual-canvas-surface"
+          onMouseDown={() => onFocusCanvas?.()}
           style={{
-            ['--mechtex-canvas-size' as string]: `${1.75 * zoomScale}rem`,
+            ['--mechtex-canvas-size' as string]: `${1.65 * zoomScale}rem`,
           }}
-          className="rounded-2xl bg-[var(--m3-surface-elevated)] border border-[var(--m3-border)] focus-within:border-indigo-500/60 transition-colors min-h-[104px] flex items-center justify-center overflow-x-auto mechtex-scroll px-2 py-2"
+          className="flex-1 min-h-0 rounded-2xl bg-[var(--m3-surface-elevated)] border border-[var(--m3-border)] focus-within:border-indigo-500/60 transition-colors flex items-center justify-center overflow-auto mechtex-scroll px-2 py-1"
         >
           <math-field
             ref={mathfieldRef}

@@ -1,10 +1,9 @@
-import { useMemo, useState } from 'react';
-import { motion } from 'motion/react';
-import { Grid3X3 } from 'lucide-react';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { ChevronDown, Grid3X3 } from 'lucide-react';
 import {
-  SYMBOL_TABS,
+  RIBBON_GROUPS,
+  type RibbonCategoryGroup,
   type SymbolItem,
-  type SymbolTabId,
 } from '../data/symbolLibrary';
 import {
   buildMatrixLatex,
@@ -15,152 +14,311 @@ import {
 import { KatexFormula } from './KatexFormula';
 
 interface SymbolRibbonProps {
-  activeTab: SymbolTabId;
-  onTabChange: (tab: SymbolTabId) => void;
-  onInsertSymbol: (latex: string, replaceAll?: boolean) => void;
+  onInsertSymbol: (item: SymbolItem, replaceAll?: boolean) => void;
 }
 
-const MATRIX_ENV_OPTIONS: { env: MatrixEnv; label: string; example: string }[] = [
-  { env: 'bmatrix', label: 'Square [ ]', example: '\\begin{bmatrix} a & b \\\\ c & d \\end{bmatrix}' },
-  { env: 'pmatrix', label: 'Round ( )', example: '\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}' },
-  { env: 'vmatrix', label: 'Det | |', example: '\\begin{vmatrix} a & b \\\\ c & d \\end{vmatrix}' },
-  { env: 'Bmatrix', label: 'Brace { }', example: '\\begin{Bmatrix} a & b \\\\ c & d \\end{Bmatrix}' },
+interface PopoverAnchor {
+  groupId: string;
+  left: number;
+  top: number;
+  width: number;
+}
+
+const MATRIX_ENV_OPTIONS: { env: MatrixEnv; label: string }[] = [
+  { env: 'bmatrix', label: 'Square [ ]' },
+  { env: 'pmatrix', label: 'Round ( )' },
+  { env: 'vmatrix', label: 'Det | |' },
+  { env: 'Bmatrix', label: 'Brace { }' },
 ];
 
-export function SymbolRibbon({
-  activeTab,
-  onTabChange,
-  onInsertSymbol,
-}: SymbolRibbonProps) {
+const ROW_1_GROUPS = RIBBON_GROUPS.filter((g) => g.row === 1);
+const ROW_2_GROUPS = RIBBON_GROUPS.filter((g) => g.row === 2);
+
+export function SymbolRibbon({ onInsertSymbol }: SymbolRibbonProps) {
+  const [openPopover, setOpenPopover] = useState<PopoverAnchor | null>(null);
   const [hoveredItem, setHoveredItem] = useState<SymbolItem | null>(null);
-  const [matrixBuilderOpen, setMatrixBuilderOpen] = useState(false);
   const [matrixEnv, setMatrixEnv] = useState<MatrixEnv>('bmatrix');
   const [hoverDims, setHoverDims] = useState<{ rows: number; cols: number }>({
     rows: 3,
     cols: 3,
   });
 
-  const currentTab = useMemo(
-    () => SYMBOL_TABS.find((t) => t.id === activeTab) ?? SYMBOL_TABS[0],
-    [activeTab],
-  );
+  const openIntentTimerRef = useRef<number | null>(null);
+  const closeGraceTimerRef = useRef<number | null>(null);
 
-  const groupedItems = useMemo(() => {
-    const groups = new Map<string, SymbolItem[]>();
-    for (const item of currentTab.items) {
-      const list = groups.get(item.group) ?? [];
-      list.push(item);
-      groups.set(item.group, list);
+  useEffect(() => {
+    return () => {
+      if (openIntentTimerRef.current) window.clearTimeout(openIntentTimerRef.current);
+      if (closeGraceTimerRef.current) window.clearTimeout(closeGraceTimerRef.current);
+    };
+  }, []);
+
+  const clearTimers = () => {
+    if (openIntentTimerRef.current) {
+      window.clearTimeout(openIntentTimerRef.current);
+      openIntentTimerRef.current = null;
     }
-    return Array.from(groups.entries());
-  }, [currentTab]);
-
-  const handleInsertMatrix = (rows: number, cols: number) => {
-    const latex = buildMatrixLatex(rows, cols, matrixEnv, true);
-    onInsertSymbol(latex, false);
-    setMatrixBuilderOpen(false);
+    if (closeGraceTimerRef.current) {
+      window.clearTimeout(closeGraceTimerRef.current);
+      closeGraceTimerRef.current = null;
+    }
   };
 
-  return (
-    <section
-      aria-label="Symbol and template ribbon"
-      className="rounded-[24px] bg-[var(--m3-surface)] border border-[var(--m3-border)] p-3.5 transition-colors"
-    >
-      {/* Top Row: Single-line Pill Tabs */}
-      <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[var(--m3-border)]">
-        <div
-          role="tablist"
-          aria-label="Symbol categories"
-          className="flex items-center gap-1 overflow-x-auto mechtex-scroll"
-        >
-          {SYMBOL_TABS.map((tab) => {
-            const isActive = tab.id === activeTab;
+  const computePopoverAnchor = (
+    group: RibbonCategoryGroup,
+    el: HTMLElement,
+  ): PopoverAnchor => {
+    const rect = el.getBoundingClientRect();
+    const width = group.hasMatrixBuilder
+      ? 520
+      : Math.max(256, Math.min(360, rect.width + 140));
+    const clampedLeft = Math.max(
+      12,
+      Math.min(rect.left, window.innerWidth - width - 12),
+    );
+    return {
+      groupId: group.id,
+      left: clampedLeft,
+      top: rect.bottom + 6,
+      width,
+    };
+  };
+
+  const handleGroupMouseEnter = (
+    group: RibbonCategoryGroup,
+    el: HTMLElement,
+  ) => {
+    if (closeGraceTimerRef.current) {
+      window.clearTimeout(closeGraceTimerRef.current);
+      closeGraceTimerRef.current = null;
+    }
+    if (openPopover?.groupId === group.id) return;
+
+    if (openIntentTimerRef.current) {
+      window.clearTimeout(openIntentTimerRef.current);
+    }
+
+    // 80ms hover intent prevents flickering while moving diagonally across ribbon
+    openIntentTimerRef.current = window.setTimeout(() => {
+      setOpenPopover(computePopoverAnchor(group, el));
+    }, 80);
+  };
+
+  const handleScheduleClose = () => {
+    if (openIntentTimerRef.current) {
+      window.clearTimeout(openIntentTimerRef.current);
+      openIntentTimerRef.current = null;
+    }
+    closeGraceTimerRef.current = window.setTimeout(() => {
+      setOpenPopover(null);
+    }, 110);
+  };
+
+  const handlePopoverMouseEnter = () => {
+    if (closeGraceTimerRef.current) {
+      window.clearTimeout(closeGraceTimerRef.current);
+      closeGraceTimerRef.current = null;
+    }
+  };
+
+  const activeGroup = openPopover
+    ? RIBBON_GROUPS.find((g) => g.id === openPopover.groupId) ?? null
+    : null;
+
+  const handleInsertMatrix = (rows: number, cols: number) => {
+    const template = buildMatrixLatex(rows, cols, matrixEnv, true);
+    const clean = buildMatrixLatex(rows, cols, matrixEnv, false).replace(
+      /a_\{\d+\}/g,
+      '{}',
+    );
+    onInsertSymbol(
+      {
+        id: `matrix-${matrixEnv}-${rows}x${cols}`,
+        name: `${rows}×${cols} ${matrixEnv}`,
+        insertLatex: template,
+        cleanLatex: clean,
+      },
+      false,
+    );
+    clearTimers();
+    setOpenPopover(null);
+  };
+
+  const renderGroup = (group: RibbonCategoryGroup) => {
+    const isExpanded = openPopover?.groupId === group.id;
+    return (
+      <div
+        key={group.id}
+        data-ribbon-group={group.id}
+        onMouseEnter={(e) => handleGroupMouseEnter(group, e.currentTarget)}
+        onMouseLeave={handleScheduleClose}
+        className={`relative flex flex-col gap-0.5 px-1.5 py-0.5 rounded-xl transition-colors shrink-0 ${
+          isExpanded
+            ? 'bg-[var(--m3-accent-soft)]/50'
+            : 'hover:bg-[var(--m3-surface-elevated)]/70'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-1 px-0.5">
+          <span className="text-[10px] font-medium text-[var(--m3-text-muted)] leading-none whitespace-nowrap">
+            {group.shortTitle}
+          </span>
+          <ChevronDown
+            aria-hidden="true"
+            className={`w-2.5 h-2.5 text-[var(--m3-text-muted)] transition-transform duration-150 ${
+              isExpanded ? 'rotate-180 text-[var(--m3-accent)]' : ''
+            }`}
+          />
+        </div>
+
+        <div className="grid grid-rows-2 grid-flow-col gap-0.5">
+          {group.primary.map((item) => {
+            const preview =
+              item.previewLatex ?? formatInsertToDisplayLatex(item.insertLatex);
+            const cleanCmd =
+              item.cleanLatex ?? formatInsertToCleanLatex(item.insertLatex);
+            const miniScaleClass =
+              item.id === 'bmatrix3'
+                ? 'scale-[0.5] origin-center'
+                : item.id === 'bmatrix2' || item.id === 'cases_piecewise'
+                  ? 'scale-[0.68] origin-center'
+                  : '';
             return (
               <button
-                key={tab.id}
+                key={item.id}
                 type="button"
-                role="tab"
-                aria-selected={isActive}
+                title={`${item.name} — ${cleanCmd}`}
+                aria-label={`${item.name} (${cleanCmd})`}
+                onMouseEnter={() => setHoveredItem(item)}
+                onMouseLeave={() => setHoveredItem(null)}
                 onClick={() => {
-                  onTabChange(tab.id);
-                  if (tab.id !== 'matrices') setMatrixBuilderOpen(false);
+                  onInsertSymbol(item, Boolean(item.isTemplate));
+                  setOpenPopover(null);
                 }}
-                className={`relative px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 ${
-                  isActive
-                    ? 'text-[var(--m3-accent-text)]'
-                    : 'text-[var(--m3-text-muted)] hover:text-[var(--m3-text)] hover:bg-[var(--m3-surface-elevated)]'
-                }`}
+                className="min-w-[26px] h-[25px] px-1 overflow-hidden rounded-[7px] bg-[var(--m3-surface-elevated)] hover:bg-[var(--m3-accent-soft)] text-[var(--m3-text)] hover:text-[var(--m3-accent-text)] border border-transparent hover:border-indigo-500/35 flex items-center justify-center transition-colors duration-100 active:scale-95 focus-visible:outline-2 focus-visible:outline-indigo-500 katex-mini-preview"
               >
-                {isActive && (
-                  <motion.span
-                    layoutId="activeSymbolTab"
-                    transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                    className="absolute inset-0 rounded-full bg-[var(--m3-accent-soft)]"
-                  />
-                )}
-                <span className="relative z-10">{tab.label}</span>
+                <span className={miniScaleClass}>
+                  <KatexFormula latex={preview} />
+                </span>
               </button>
             );
           })}
         </div>
       </div>
+    );
+  };
 
-      {/* Matrix Builder Bar when Linear Algebra tab is active */}
-      {activeTab === 'matrices' && (
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[var(--m3-surface-elevated)] px-3 py-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--m3-text)]">
-              <Grid3X3 className="w-3.5 h-3.5 text-[var(--m3-accent)]" />
-              Matrix Builder
-            </span>
-            <span aria-hidden="true" className="text-xs text-[var(--m3-text-muted)]">
-              ·
-            </span>
-            <div className="flex items-center gap-1" role="group" aria-label="Matrix bracket style">
-              {MATRIX_ENV_OPTIONS.map((opt) => (
-                <button
-                  key={opt.env}
-                  type="button"
-                  onClick={() => setMatrixEnv(opt.env)}
-                  className={`px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
-                    matrixEnv === opt.env
-                      ? 'bg-indigo-600 text-white'
-                      : 'text-[var(--m3-text-muted)] hover:bg-[var(--m3-surface-hover)] hover:text-[var(--m3-text)]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setMatrixBuilderOpen((prev) => !prev)}
-              aria-expanded={matrixBuilderOpen}
-              className="px-3.5 py-1 rounded-full text-xs font-semibold bg-[var(--m3-accent-soft)] text-[var(--m3-accent-text)] hover:brightness-110 transition-all whitespace-nowrap shrink-0"
-            >
-              {matrixBuilderOpen
-                ? 'Close Grid'
-                : `Build ${hoverDims.rows} × ${hoverDims.cols} Matrix`}
-            </button>
-
-            {matrixBuilderOpen && (
+  return (
+    <section
+      aria-label="Unified symbol and template ribbon"
+      className="relative shrink-0 rounded-[20px] bg-[var(--m3-surface)] border border-[var(--m3-border)] px-2.5 py-1.5 transition-colors"
+    >
+      {/* Row 1: Accents, Powers, Operators, Calculus, Sets, Logic, Arrows */}
+      <div className="flex items-stretch gap-1 overflow-x-auto mechtex-scroll pb-1 border-b border-[var(--m3-border)]">
+        {ROW_1_GROUPS.map((group, idx) => (
+          <Fragment key={group.id}>
+            {idx > 0 && (
               <div
-                role="dialog"
-                aria-label="Select matrix dimensions up to 6 by 6"
-                className="absolute right-0 top-full mt-2 z-30 w-60 rounded-2xl bg-[var(--m3-surface)] border border-[var(--m3-border)] shadow-xl p-3.5"
-              >
-                <div className="flex items-center justify-between mb-2.5">
-                  <span className="text-xs font-semibold text-[var(--m3-text)]">
-                    Dimensions
+                aria-hidden="true"
+                className="w-px bg-[var(--m3-border)] self-stretch my-1 shrink-0"
+              />
+            )}
+            {renderGroup(group)}
+          </Fragment>
+        ))}
+
+        {/* Quiet inline command readout on right edge of Row 1 */}
+        <div
+          aria-live="polite"
+          className="ml-auto pl-2 hidden xl:flex items-center gap-1.5 text-[11px] text-[var(--m3-text-muted)] whitespace-nowrap shrink-0"
+        >
+          {hoveredItem ? (
+            <>
+              <span className="font-medium text-[var(--m3-text)] max-w-[140px] truncate">
+                {hoveredItem.name}
+              </span>
+              <span aria-hidden="true">·</span>
+              <code className="font-mono text-[var(--m3-accent)] max-w-[150px] truncate">
+                {hoveredItem.cleanLatex ??
+                  formatInsertToCleanLatex(hoveredItem.insertLatex)}
+              </code>
+            </>
+          ) : (
+            <span>Hover any group for more</span>
+          )}
+        </div>
+      </div>
+
+      {/* Row 2: Fractions, Integrals, Roots & Sums, Brackets, Lower/Upper Greek, Relations, Matrices & Mech */}
+      <div className="flex items-stretch gap-1 overflow-x-auto mechtex-scroll pt-1">
+        {ROW_2_GROUPS.map((group, idx) => (
+          <Fragment key={group.id}>
+            {idx > 0 && (
+              <div
+                aria-hidden="true"
+                className="w-px bg-[var(--m3-border)] self-stretch my-1 shrink-0"
+              />
+            )}
+            {renderGroup(group)}
+          </Fragment>
+        ))}
+      </div>
+
+      {/* Hover-to-Expand Floating Popover with Invisible Hover Bridge */}
+      {activeGroup && openPopover && (
+        <div
+          role="region"
+          aria-label={`${activeGroup.title} extended symbols`}
+          onMouseEnter={handlePopoverMouseEnter}
+          onMouseLeave={handleScheduleClose}
+          style={{
+            left: `${openPopover.left}px`,
+            top: `${openPopover.top - 8}px`,
+            width: `${openPopover.width}px`,
+          }}
+          className="fixed z-50 pt-2"
+        >
+          {/* Invisible hover bridge in padding-top ensures cursor transition never drops hover */}
+          <div className="rounded-[20px] bg-[var(--m3-surface)] border border-[var(--m3-border)] shadow-2xl p-3 space-y-2.5 max-h-[65vh] overflow-y-auto mechtex-scroll">
+            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[var(--m3-border)]">
+              <span className="text-xs font-semibold text-[var(--m3-text)]">
+                {activeGroup.title}
+              </span>
+              <span className="text-[11px] font-mono text-[var(--m3-text-muted)]">
+                {activeGroup.primary.length + activeGroup.extended.length} items
+              </span>
+            </div>
+
+            {/* Interactive Matrix Builder inside Matrices & Mech Templates Popover */}
+            {activeGroup.hasMatrixBuilder && (
+              <div className="rounded-xl bg-[var(--m3-surface-elevated)] p-2.5 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--m3-text)]">
+                    <Grid3X3 className="w-3.5 h-3.5 text-[var(--m3-accent)]" />
+                    Matrix Builder ({hoverDims.rows} × {hoverDims.cols})
                   </span>
-                  <span className="text-xs font-mono tabular-nums text-[var(--m3-accent)]">
-                    {hoverDims.rows} × {hoverDims.cols}
-                  </span>
+                  <div
+                    className="flex items-center gap-1"
+                    role="group"
+                    aria-label="Matrix bracket style"
+                  >
+                    {MATRIX_ENV_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.env}
+                        type="button"
+                        onClick={() => setMatrixEnv(opt.env)}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-medium transition-colors whitespace-nowrap ${
+                          matrixEnv === opt.env
+                            ? 'bg-indigo-600 text-white'
+                            : 'text-[var(--m3-text-muted)] hover:text-[var(--m3-text)] hover:bg-[var(--m3-surface-hover)]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="grid grid-cols-6 gap-1.5">
+
+                <div className="grid grid-cols-6 gap-1 max-w-[200px]">
                   {Array.from({ length: 6 }).map((_, rIdx) =>
                     Array.from({ length: 6 }).map((__, cIdx) => {
                       const rows = rIdx + 1;
@@ -175,136 +333,120 @@ export function SymbolRibbon({
                           onMouseEnter={() => setHoverDims({ rows, cols })}
                           onFocus={() => setHoverDims({ rows, cols })}
                           onClick={() => handleInsertMatrix(rows, cols)}
-                          className={`h-7 rounded-md border transition-colors ${
+                          className={`h-5 rounded border transition-colors ${
                             active
                               ? 'bg-indigo-500/80 border-indigo-400'
-                              : 'bg-[var(--m3-surface-elevated)] border-[var(--m3-border)] hover:border-indigo-400/50'
+                              : 'bg-[var(--m3-surface)] border-[var(--m3-border)] hover:border-indigo-400/50'
                           }`}
                         />
                       );
                     }),
                   )}
                 </div>
-                <p className="mt-2.5 text-[11px] text-[var(--m3-text-muted)]">
-                  Click any cell to insert an editable {matrixEnv} up to 6×6.
-                </p>
               </div>
             )}
-          </div>
-        </div>
-      )}
 
-      {/* Symbol Buttons or Engineering Template Cards */}
-      <div
-        role="tabpanel"
-        aria-label={currentTab.label}
-        className="mt-2.5 max-h-[228px] overflow-y-auto mechtex-scroll pr-1 space-y-2"
-      >
-        {groupedItems.map(([groupName, items]) => {
-          const isTemplateGroup = items.some((i) => i.isTemplate);
-
-          if (isTemplateGroup) {
-            return (
-              <div key={groupName}>
-                <div className="text-[11px] font-semibold tracking-wide text-[var(--m3-text-muted)] mb-1.5">
-                  {groupName}
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
-                  {items.map((item) => {
+            {/* Quick Symbols Grid (Primary + Extended non-templates) */}
+            {(() => {
+              const symbolButtons = [
+                ...activeGroup.primary,
+                ...activeGroup.extended.filter((i) => !i.isTemplate),
+              ];
+              if (symbolButtons.length === 0) return null;
+              return (
+                <div className="flex flex-wrap gap-1.5">
+                  {symbolButtons.map((item) => {
                     const preview =
                       item.previewLatex ??
                       formatInsertToDisplayLatex(item.insertLatex);
-                    const cleanCmd = formatInsertToCleanLatex(item.insertLatex);
-                    const shouldReplace = item.id !== 'cases_piecewise';
+                    const cleanCmd =
+                      item.cleanLatex ??
+                      formatInsertToCleanLatex(item.insertLatex);
+                    const isMultiRow =
+                      preview.includes('\\begin{') ||
+                      item.id.includes('matrix') ||
+                      item.id === 'cases_piecewise';
                     return (
                       <button
                         key={item.id}
                         type="button"
                         title={`${item.name} — ${cleanCmd}`}
-                        aria-label={`Insert template: ${item.name}`}
+                        aria-label={`${item.name} (${cleanCmd})`}
                         onMouseEnter={() => setHoveredItem(item)}
                         onMouseLeave={() => setHoveredItem(null)}
-                        onClick={() => onInsertSymbol(item.insertLatex, shouldReplace)}
-                        className="group text-left rounded-2xl bg-[var(--m3-surface-elevated)] hover:bg-[var(--m3-surface-hover)] border border-transparent hover:border-indigo-500/35 px-3 py-2 transition-all active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-indigo-500"
+                        onClick={() => {
+                          onInsertSymbol(item, false);
+                          setOpenPopover(null);
+                        }}
+                        className={`min-w-[36px] px-2.5 overflow-hidden rounded-xl bg-[var(--m3-surface-elevated)] hover:bg-[var(--m3-accent-soft)] text-[var(--m3-text)] hover:text-[var(--m3-accent-text)] border border-transparent hover:border-indigo-500/35 flex items-center justify-center transition-colors active:scale-95 katex-symbol-preview ${
+                          isMultiRow ? 'min-h-[44px] py-1.5' : 'h-8.5'
+                        }`}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-[var(--m3-text)] truncate">
-                            {item.name}
-                          </span>
-                          <span className="text-[11px] font-medium text-[var(--m3-accent)] opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-                            {shouldReplace ? 'Load' : 'Insert'}
-                          </span>
-                        </div>
-                        {item.subtitle && (
-                          <p className="text-[11px] text-[var(--m3-text-muted)] truncate mt-0.5">
-                            {item.subtitle}
-                          </p>
-                        )}
-                        <div className="mt-1.5 overflow-x-auto mechtex-scroll py-0.5 text-[var(--m3-text)] katex-template-preview">
+                        <span
+                          className={
+                            item.id === 'bmatrix3'
+                              ? 'scale-[0.72] origin-center'
+                              : isMultiRow
+                                ? 'scale-[0.82] origin-center'
+                                : ''
+                          }
+                        >
                           <KatexFormula latex={preview} />
-                        </div>
+                        </span>
                       </button>
                     );
                   })}
                 </div>
-              </div>
-            );
-          }
+              );
+            })()}
 
-          return (
-            <div key={groupName} className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-medium text-[var(--m3-text-muted)] mr-1 min-w-[84px]">
-                {groupName}
-              </span>
-              {items.map((item) => {
-                const preview =
-                  item.previewLatex ??
-                  formatInsertToDisplayLatex(item.insertLatex);
-                const cleanCmd = formatInsertToCleanLatex(item.insertLatex);
-
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    title={`${item.name} (${cleanCmd})`}
-                    aria-label={`${item.name} (${cleanCmd})`}
-                    onMouseEnter={() => setHoveredItem(item)}
-                    onMouseLeave={() => setHoveredItem(null)}
-                    onClick={() => onInsertSymbol(item.insertLatex, false)}
-                    className="group relative min-w-[40px] h-9 px-2.5 rounded-xl bg-[var(--m3-surface-elevated)] hover:bg-[var(--m3-accent-soft)] text-[var(--m3-text)] hover:text-[var(--m3-accent-text)] border border-transparent hover:border-indigo-500/30 flex items-center justify-center transition-all duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-indigo-500 katex-symbol-preview"
-                  >
-                    <KatexFormula latex={preview} />
-                  </button>
-                );
-              })}
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Compact Hover Command Inspection Strip */}
-      <div
-        aria-live="polite"
-        className="mt-2.5 pt-2 border-t border-[var(--m3-border)] flex items-center justify-between gap-3 text-[11px] min-h-[24px]"
-      >
-        {hoveredItem ? (
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="font-semibold text-[var(--m3-text)] truncate">
-              {hoveredItem.name}
-            </span>
-            <span aria-hidden="true" className="text-[var(--m3-text-muted)]">
-              ·
-            </span>
-            <code className="font-mono text-[var(--m3-accent)] truncate">
-              {formatInsertToCleanLatex(hoveredItem.insertLatex)}
-            </code>
+            {/* Mechanical Engineering Templates List when present */}
+            {(() => {
+              const templates = activeGroup.extended.filter((i) => i.isTemplate);
+              if (templates.length === 0) return null;
+              return (
+                <div className="space-y-1.5 pt-1 border-t border-[var(--m3-border)]">
+                  <div className="text-[11px] font-semibold text-[var(--m3-text-muted)]">
+                    Mechanical & Control Templates
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {templates.map((item) => {
+                      const preview =
+                        item.previewLatex ??
+                        formatInsertToDisplayLatex(item.insertLatex);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onMouseEnter={() => setHoveredItem(item)}
+                          onMouseLeave={() => setHoveredItem(null)}
+                          onClick={() => {
+                            onInsertSymbol(item, true);
+                            setOpenPopover(null);
+                          }}
+                          className="text-left rounded-xl bg-[var(--m3-surface-elevated)] hover:bg-[var(--m3-surface-hover)] border border-transparent hover:border-indigo-500/35 px-2.5 py-2 transition-colors"
+                        >
+                          <div className="text-[11px] font-semibold text-[var(--m3-text)] truncate">
+                            {item.name}
+                          </div>
+                          {item.subtitle && (
+                            <div className="text-[10px] text-[var(--m3-text-muted)] truncate">
+                              {item.subtitle}
+                            </div>
+                          )}
+                          <div className="mt-1 overflow-x-auto mechtex-scroll text-[var(--m3-text)] katex-template-preview">
+                            <KatexFormula latex={preview} />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
-        ) : (
-          <span className="text-[var(--m3-text-muted)]">
-            Hover any symbol or template to inspect its LaTeX command
-          </span>
-        )}
-      </div>
+        </div>
+      )}
     </section>
   );
 }

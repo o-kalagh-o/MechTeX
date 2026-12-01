@@ -7,11 +7,12 @@ interface ShortcutsModalProps {
 const SHORTCUTS = [
   { keys: 'Ctrl + Enter', desc: 'Copy Raw LaTeX to clipboard' },
   { keys: 'Ctrl + Shift + C', desc: 'Copy Inline LaTeX ($...$)' },
+  { keys: '\\ + text', desc: 'Open live LaTeX command predictor' },
+  { keys: '\\frac + Space / Enter', desc: 'Auto-expand macro braces (Auto {} mode)' },
+  { keys: '\\left(', desc: 'Expand to \\left(  \\right) centered inside' },
+  { keys: 'Tab', desc: 'Jump to next empty {} placeholder slot' },
+  { keys: '/', desc: 'Convert preceding term into fraction (Visual Canvas)' },
   { keys: 'Ctrl + Z / Ctrl + Y', desc: 'Undo / Redo inside visual canvas' },
-  { keys: '/', desc: 'Convert preceding term into a fraction' },
-  { keys: '\\alpha + Space', desc: 'Convert typed LaTeX command into symbol' },
-  { keys: '^  or  _', desc: 'Enter superscript or subscript slot' },
-  { keys: 'Tab / Arrow Keys', desc: 'Jump between fraction, root, and matrix cells' },
 ];
 
 export function ShortcutsModal({ onClose }: ShortcutsModalProps) {
@@ -34,7 +35,7 @@ export function ShortcutsModal({ onClose }: ShortcutsModalProps) {
               id="shortcuts-dialog-title"
               className="text-base font-semibold text-[var(--m3-text)]"
             >
-              Keyboard Shortcuts & Input Tips
+              Keyboard Shortcuts & Auto {'{}'} Tips
             </h2>
           </div>
           <button
@@ -51,10 +52,10 @@ export function ShortcutsModal({ onClose }: ShortcutsModalProps) {
           {SHORTCUTS.map((row) => (
             <div
               key={row.keys}
-              className="py-2.5 flex items-center justify-between gap-4 text-xs"
+              className="py-2 flex items-center justify-between gap-4 text-xs"
             >
               <span className="text-[var(--m3-text-muted)]">{row.desc}</span>
-              <kbd className="px-2.5 py-1 rounded-lg bg-[var(--m3-surface-elevated)] border border-[var(--m3-border)] font-mono text-[11px] text-[var(--m3-text)] whitespace-nowrap shrink-0">
+              <kbd className="px-2 py-0.5 rounded-lg bg-[var(--m3-surface-elevated)] border border-[var(--m3-border)] font-mono text-[11px] text-[var(--m3-text)] whitespace-nowrap shrink-0">
                 {row.keys}
               </kbd>
             </div>
