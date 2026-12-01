@@ -65,7 +65,8 @@ export function ExportModal({
         color,
         paddingPx: 24,
       });
-      await saveExportBlob(blob, `mechtex-equation-${dpi}dpi.png`);
+      const saved = await saveExportBlob(blob, `mechtex-equation-${dpi}dpi.png`);
+      if (!saved) return;
       onExportSuccess(`Exported ${dpi} DPI PNG (${widthPx}×${heightPx}px)`);
       onClose();
     } catch (err) {
@@ -85,7 +86,8 @@ export function ExportModal({
         color,
         paddingPx: 24,
       });
-      await saveExportBlob(blob, 'mechtex-equation.svg');
+      const saved = await saveExportBlob(blob, 'mechtex-equation.svg');
+      if (!saved) return;
       onExportSuccess('Exported crisp vector SVG');
       onClose();
     } catch (err) {

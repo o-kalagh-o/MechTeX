@@ -6,7 +6,7 @@ async fn save_export_file(
     app: tauri::AppHandle,
     filename: String,
     bytes: Vec<u8>,
-) -> Result<String, String> {
+) -> Result<Option<String>, String> {
     let ext = filename
         .rsplit('.')
         .next()
@@ -28,17 +28,16 @@ async fn save_export_file(
             let _ = tx.send(file_path);
         });
 
-    let selected = rx
-        .recv()
-        .map_err(|e| format!("Dialog channel error: {e}"))?
-        .ok_or_else(|| String::from("Export cancelled"))?;
+    let Some(selected) = rx.recv().map_err(|e| format!("Dialog channel error: {e}"))? else {
+        return Ok(None);
+    };
 
     let path = selected
         .into_path()
         .map_err(|e| format!("Invalid export path: {e}"))?;
 
     fs::write(&path, &bytes).map_err(|e| format!("Failed to write file: {e}"))?;
-    Ok(path.to_string_lossy().into_owned())
+    Ok(Some(path.to_string_lossy().into_owned()))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

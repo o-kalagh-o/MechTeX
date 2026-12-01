@@ -9,6 +9,10 @@ edition = "2021"
 name = "mechtex_studio_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[[bin]]
+name = "mechtex-studio"
+path = "src/main.rs"
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

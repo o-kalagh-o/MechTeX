@@ -1,15 +1,7 @@
-interface TauriInternals {
-  invoke: <T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
-}
-
-declare global {
-  interface Window {
-    __TAURI_INTERNALS__?: TauriInternals;
-  }
-}
+import { invoke, isTauri } from '@tauri-apps/api/core';
 
 export function isTauriRuntime(): boolean {
-  return typeof window !== 'undefined' && Boolean(window.__TAURI_INTERNALS__?.invoke);
+  return typeof window !== 'undefined' && isTauri();
 }
 
 /**
@@ -64,19 +56,18 @@ export async function copyMathMLToClipboard(mathml: string): Promise<void> {
  * Saves an exported PNG or SVG blob either via Tauri native save command or
  * browser file download.
  */
-export async function saveExportBlob(blob: Blob, filename: string): Promise<string> {
-  if (isTauriRuntime() && window.__TAURI_INTERNALS__) {
-    try {
-      const arrayBuffer = await blob.arrayBuffer();
-      const bytes = Array.from(new Uint8Array(arrayBuffer));
-      const savedPath = await window.__TAURI_INTERNALS__.invoke<string>('save_export_file', {
-        filename,
-        bytes,
-      });
-      return savedPath;
-    } catch {
-      // Fall back to standard browser download if dialog cancelled or unavailable
-    }
+export async function saveExportBlob(
+  blob: Blob,
+  filename: string,
+): Promise<string | null> {
+  if (isTauriRuntime()) {
+    const arrayBuffer = await blob.arrayBuffer();
+    const bytes = Array.from(new Uint8Array(arrayBuffer));
+    const savedPath = await invoke<string | null>('save_export_file', {
+      filename,
+      bytes,
+    });
+    return savedPath;
   }
 
   const url = URL.createObjectURL(blob);
